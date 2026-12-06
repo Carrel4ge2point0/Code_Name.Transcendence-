@@ -1,0 +1,7 @@
+[package]
+name = "test-log"
+version = "0.2.21"
+edition = "2021"
+description = "Module vide : oozextract ne se sert de test-log que dans ses tests, et le vrai module exige dlltool sur Windows."
+
+[dependencies]

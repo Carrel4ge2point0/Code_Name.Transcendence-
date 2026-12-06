@@ -1,0 +1,16 @@
+[package]
+name = "acanim"
+version = "0.1.0"
+edition = "2021"
+description = "Moteur d'AC Animations : extraire et replacer les animations des Assassin's Creed"
+license = "MIT"
+
+[dependencies]
+oozextract = "=0.5.7"
+serde_json = { version = "=1.0.145", features = ["float_roundtrip", "preserve_order"] }
+
+[patch.crates-io]
+test-log = { path = "vide/test-log" }
+
+[profile.release]
+opt-level = 3

@@ -1,0 +1,6 @@
+target/
+/travail/
+*.bin
+*.forge
+__pycache__/
+dist/
