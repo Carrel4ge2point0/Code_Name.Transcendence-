@@ -2,7 +2,14 @@
 //!
 //! - entrée : .forge lus par mirage/forge.rs ; animations au format de Mirage avec la table des os d'Unity
 //!   et un bloc de longueur variable avant les pistes (mirage/anim.rs, variante Origins) ;
-//! - sortie : l'entrée de l'animation réécrite dans le .forge qui la contient (dlc_14), sans fichier de patch.
+//! - sortie : sans fichier de patch ; l'animation est remplacée dans le paquet d'animations de DataPC.forge
+//!   (entrée 0x1617558142, 13 959 objets), où le jeu la lit, et dans son entrée séparée de dlc_14.
+//!   Validé en jeu le 6 déc. 2026 : les 5 ACE_Climb_Idle (arrêt en escalade) modifiés s'affichent.
+//!   Remplacer seulement l'entrée de dlc_14 ne change rien en jeu.
+//!
+//! Pour savoir quelle animation le jeu joue vraiment : traceur des lecteurs en ACOrigins+6F626A (débogueur
+//! VEH de Cheat Engine, l'autre est refusé), identifiant en [lecteur+58]. Le nom ne suffit pas : à l'arrêt
+//! en escalade le jeu joue les ACE_Climb_Idle_*, jamais xx_Climbing_Climb_Idle.
 use super::mirage::{anim, forge, paquet, squelette as sq_mirage};
 use super::{Animation, Archive, Jeu};
 use crate::Res;
@@ -13,7 +20,6 @@ pub struct Origins;
 
 /// Squelettes de base : (.forge, entrée qui le contient, nom de l'objet). Ils sont rangés à l'intérieur
 /// d'entrées (personnages, tenues), retrouvés par leur type et leur nom ; les copies sont identiques.
-/// .forge où l'on remplace les animations : celui de dlc_14 contient la plupart des animations du joueur.
 /// Fichiers réécrits : DataPC.forge pour son paquet d'animations, dlc_14 pour les entrées séparées.
 const ANNEXES: &[&str] = &["DataPC.forge", "dlc_14/DataPC_14_dlc.forge"];
 /// Paquet d'animations où le jeu prend celles du joueur (13 959 objets, dans DataPC.forge), trouvé le 6 déc. 2026
@@ -90,7 +96,7 @@ impl Jeu for Origins {
     }
     fn annexes(&self) -> &'static [&'static str] { ANNEXES }
     /// L'entrée de chaque animation est réécrite en blocs stockés, ajoutée en fin de fichier, et la table
-    /// pointe dessus (mirage/paquet.rs, la méthode validée sur les vaults de Valhalla).
+    /// pointe dessus (mirage/paquet.rs, la méthode des vaults de Valhalla), dans le paquet et dans dlc_14.
     fn fabriquer_annexe(&self, origine: &[u8], anims: &[(u64, Vec<u8>)]) -> Res<Option<Vec<u8>>> {
         let mut ids: Vec<u64> = anims.iter().map(|(id, _)| *id).collect();
         ids.extend_from_slice(PAQUETS);

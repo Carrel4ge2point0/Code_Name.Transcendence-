@@ -32,7 +32,7 @@ backups, verified copies, Blender add-on, `.bat` launchers) only knows that form
 | `squelette`, `variantes_squelette` | input | the character skeleton as pivot JSON (and variants, e.g. Origins female) |
 | `Animation::encoder` | output | pivot JSON (edited) → game bytes, starting from the original |
 | `fichier_patch`, `fabriquer_patch` | output | the file placed in the game, and how to build it (empty name: no patch file) |
-| `annexes`, `fabriquer_annexe` (optional) | output | game files to modify when the game reads some animations elsewhere (Valhalla vault packs, Origins `dlc_14`); backed up on first replace, rebuilt from that backup, restored by `vider` and `retablir` |
+| `annexes`, `fabriquer_annexe` (optional) | output | game files to modify when the game reads some animations elsewhere (Valhalla vault packs, Origins animation pack in `DataPC.forge`); backed up on first replace, rebuilt from that backup, restored by `vider` and `retablir` |
 
 Mirage (`jeux/mirage/`) is the complete example. Origins and Valhalla reuse its decoder with variants.
 Unity (`jeux/unity/`) shows a partly supported game: every missing part returns a clear error instead of crashing.
@@ -51,3 +51,15 @@ The game is chosen with `--jeu NAME`; it is then recorded in the work folder (`m
 so later commands and the add-on find it on their own. One work folder = one game.
 
 Rule for every game: game files are only modified with the game closed, after a dated backup, and checked afterwards.
+
+## Finding where the game reads an animation
+
+An animation's name does not tell whether the game plays it, nor where it reads it from. Two tools, before any change:
+
+1. **The player tracer** (Cheat Engine, read only): a hardware breakpoint where an animation player starts records the
+   id of each animation played. Mirage `ACMirage+274BA9B` and Valhalla `ACValhalla+56F1AB` (player in `r14`, id through
+   `[player+38]` → slot → entry `+10`); Origins `ACOrigins+6F626A` (player in `rsi`, id directly at `[player+58]`, VEH
+   debugger required). The spot can be found in another game by its shape: `movzx eax,[player+…] ; lea rbx,[rax+rax*2] ;
+   shl rbx,4 ; add rbx,rdx ; mov rdx,rdi ; call`.
+2. **`acanim-extraire paquets GAME_DIR 0xID…`**: lists the animation packs (indexed entries) that contain these ids.
+   If the game ignores an animation's own entry, it reads it from a pack.

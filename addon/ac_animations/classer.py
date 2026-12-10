@@ -17,7 +17,7 @@ ANIMAUX = ["horse", "camel", "raven", "eagle", "enkidu", "dog", "cat", "goat", "
            "bird", "lion", "cheetah", "hyena", "crocodile", "boar", "deer", "gazelle", "ox", "cow", "pigeon", "fish", "rat", "snake", "monkey"]
 
 # Personnage joué selon le jeu du dossier de travail (« Jeu » de squelette.json ; Mirage par défaut).
-JOUEURS = {"mirage": "Basim", "origins": "Bayek", "valhalla": "Eivor", "unity": "Arno"}
+JOUEURS = {"mirage": "Basim", "origins": "Bayek", "valhalla": "Eivor", "unity": "Arno", "revelations": "Ezio", "brotherhood": "Ezio"}
 JOUEUR = "Basim"
 
 def entite(n):

@@ -12,8 +12,10 @@
 //! l'add-on Blender) ne connaît que le pivot. Pour brancher un autre jeu, il suffit d'écrire un
 //! module dans `jeux/` qui implémente le trait [`Jeu`] et de l'ajouter à [`JEUX`] et à [`choisir`].
 //! Le mode d'emploi pas à pas est dans `docs/AJOUTER-UN-JEU.md`.
+pub mod ac3;
 pub mod mirage;
 pub mod origins;
+pub mod revelations;
 pub mod unity;
 pub mod valhalla;
 
@@ -23,7 +25,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Jeux connus (nom passé à `--jeu`).
-pub const JEUX: &[&str] = &["mirage", "origins", "unity", "valhalla"];
+pub const JEUX: &[&str] = &["ac1", "ac3", "brotherhood", "mirage", "origins", "revelations", "unity", "valhalla"];
 
 /// Une archive du jeu ouverte en lecture seule : une liste d'entrées, chacune avec son identifiant.
 pub trait Archive {
@@ -100,8 +102,12 @@ pub fn choisir(demande: Option<&str>, travail: Option<&Path>) -> Res<Box<dyn Jeu
     }
     let nom = demande.map(str::to_lowercase).or(du_manifeste).unwrap_or_else(|| "mirage".into());
     match nom.as_str() {
+        "ac3" => Ok(Box::new(ac3::Ac3)),
         "mirage" => Ok(Box::new(mirage::Mirage)),
         "origins" => Ok(Box::new(origins::Origins)),
+        "ac1" => Ok(Box::new(revelations::AC1)),
+        "brotherhood" => Ok(Box::new(revelations::BROTHERHOOD)),
+        "revelations" => Ok(Box::new(revelations::REVELATIONS)),
         "unity" => Ok(Box::new(unity::Unity)),
         "valhalla" => Ok(Box::new(valhalla::Valhalla)),
         _ => Err(format!("jeu inconnu : {nom} (connus : {})", JEUX.join(", "))),

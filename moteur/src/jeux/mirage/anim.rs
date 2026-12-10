@@ -1,4 +1,4 @@
-//! Décodage et réencodage des animations de Mirage (type 0fa3067f), repris de l'encodeur de Puppet Killer.
+//! Décodage et réencodage des animations de Mirage (type 0fa3067f).
 //! Le JSON garde l'ordre et l'identifiant de chaque piste ; les pistes non décodées restent en PreserveHex.
 use serde_json::{json, Value};
 type Res<T> = Result<T, String>;
@@ -11,19 +11,40 @@ fn put(b: &mut [u8], p: usize, n: usize) -> Res<()> {
 }
 fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{x:02x}")).collect() }
 /// Familles de codecs : (premier code, octets par clé) ; code − base = format des temps (u8, u16, masque).
-/// 33, 48 et 57 viennent d'Unity, 39 et 66 d'Origins (gardés tels quels, non décodés).
-fn family(t: u8) -> Option<(u8, usize, usize)> {
-    for (base,k) in [(78,8),(3,2),(6,3),(9,4),(12,6),(15,8),(18,1),(21,2),(24,12),(27,12),(51,1),(60,1),(33,6),(48,1),(57,4),(39,1),(66,8)] {
+/// 33, 48 et 57 viennent d'Unity, 39 et 66 d'Origins, 30 et 45 de Revelations (gardés tels quels, non décodés).
+/// AC1 : codec = famille × 4 + mode des temps (0 u8, 1 u16 ; pas de masque vu). Familles 1 à 5 : rotations
+/// de Mirage sur 2, 3, 4, 6, 8 octets (bases 3 à 15) ; 6 : rotation en flottants (base 24) ; 8, 9, 11, 13, 14 :
+/// non décodées (9 = position en millimètres, 3 × i16), lues avec des familles opaques de même taille de clé.
+fn family_ac1(t: u8) -> Option<(u8, usize, usize)> {
+    let (f, m) = (t >> 2, (t & 3) as usize);
+    if m > 1 { return None; }
+    let (base, k) = match f { 1=>(3,2), 2=>(6,3), 3=>(9,4), 4=>(12,6), 5=>(15,8), 6=>(24,12), 8=>(30,4), 9=>(33,6), 11=>(39,1), 13=>(45,1), 14=>(48,1), _=>return None };
+    Some((base, k, m))
+}
+fn family_v(t: u8, v: Variante) -> Option<(u8, usize, usize)> { if v==Variante::Ac1 { family_ac1(t) } else { family(t) } }
+/// Famille d'un codec (numérotation de Mirage, aussi AC III et la génération AC2) : (codec de base, octets par clé, mode des temps).
+pub fn family(t: u8) -> Option<(u8, usize, usize)> {
+    for (base,k) in [(78,8),(3,2),(6,3),(9,4),(12,6),(15,8),(18,1),(21,2),(24,12),(27,12),(51,1),(60,1),(33,6),(48,1),(57,4),(39,1),(66,8),(30,4),(45,1)] {
         if t>=base && t<=base+2 {return Some((base,k,(t-base) as usize));}
     } None
 }
 #[derive(Clone,Debug)]
 struct Track { start:usize, end:usize, tag:u8, size:usize, frames:Vec<u32>, data:usize, k:usize, base:u8, editable:bool, extra:usize }
-fn track(b:&[u8], p:usize) -> Res<Track> {
+/// Revelations (génération AC2) : entre les pistes, des éléments `fe` + u32 (une valeur constante, sens à établir),
+/// gardés tels quels.
+fn track_v(b:&[u8], p:usize, variante:Variante) -> Res<Track> {
+    if matches!(variante,Variante::Revelations|Variante::Ac1|Variante::Ac3) && b.get(p)==Some(&0xfe) {
+        if p+5>b.len() {return Err("élément fe tronqué".into());}
+        return Ok(Track{start:p,end:p+5,tag:0xfe,size:0,frames:vec![0],data:p+1,k:4,base:0xfe,editable:false,extra:0});
+    }
+    track_f(b,p,variante)
+}
+fn track(b:&[u8], p:usize) -> Res<Track> { track_f(b,p,Variante::Mirage) }
+fn track_f(b:&[u8], p:usize, variante:Variante) -> Res<Track> {
     let t=*b.get(p).ok_or("piste absente")?;
     let s=u32at(b,p+1)? as usize;let n=u32at(b,p+5)? as usize;
     if !(1..=100000).contains(&n) {return Err("nombre de clés invalide".into());}
-    let f=family(t);
+    let f=family_v(t,variante);
     if n==1 && (f.is_none() || matches!(f, Some((51|60,_,_)))) {
         if !(3..64).contains(&s) || t>=0x60 {return Err("piste opaque non reconnue".into());}
         let end=p+9+s-if s%4==0 {4}else{2};
@@ -50,9 +71,15 @@ fn track(b:&[u8], p:usize) -> Res<Track> {
     Ok(Track{start:p,end,tag:t,size:s,frames,data:d,k,base,editable:matches!(base,3|6|9|12|15|18|21|24|27)&&croissant,extra})
 }
 /// Variante du format : Mirage, Unity (même pistes ; table des os en entrées de 16 octets, pas de champ taille avant les pistes),
-/// ou Origins (table d'Unity, puis u16 0, u32 X, X octets, deux u32 dont le nombre de pistes, et les pistes).
+/// ou Origins (table d'Unity, puis u16 0, u32 X, X octets, deux u32 dont le nombre de pistes, et les pistes),
+/// ou Revelations (identifiants sur 32 bits : sous-objet précédé de 5 octets ; table des os en entrées de 12 octets
+/// [0 u32, 76aa3c65, identifiant] ; pistes de Mirage mêlées d'éléments `fe`),
+/// ou AC1 (comme Revelations, mais sous-objet précédé de son seul identifiant, 4 octets),
+/// ou AC III (table des os d'Unity, pistes de Revelations : éléments `fe` compris).
 #[derive(Clone,Copy,PartialEq,Debug)]
-pub enum Variante { Mirage, Unity, Origins }
+pub enum Variante { Mirage, Unity, Origins, Revelations, Ac1, Ac3 }
+/// Génération AC2 (Revelations, Brotherhood) ou AC1 : mêmes en-tête, table des os et pistes.
+fn gen_ac2(v:Variante)->bool{matches!(v,Variante::Revelations|Variante::Ac1)}
 pub struct Model { pub bytes:Vec<u8>, pub name:String, pub duration:f32, start:usize, sub:usize, ids:Vec<u32>, tracks:Vec<Track>, sections:Vec<(u16,usize,usize)>, variante:Variante }
 impl Model { pub fn codecs_non_decodes(&self)->Vec<(u8,usize)>{self.tracks.iter().filter(|t|!t.editable).map(|t|(t.tag,t.frames.len())).collect()} pub fn pistes(&self)->usize{self.tracks.len()} pub fn pistes_decodees(&self)->usize{self.tracks.iter().filter(|t|t.editable).count()} }
 pub fn parse(b:Vec<u8>) -> Res<Model> { parse_variante(b, Variante::Mirage) }
@@ -76,13 +103,33 @@ pub fn parse_variante(b:Vec<u8>, variante:Variante) -> Res<Model> {
     // elle s'arrête à la première entrée inconnue (animations faciales : 21 puis 3 seulement).
     for i in 0..5 {let p=q+14+12*i;let t=u16::from_le_bytes(b.get(p..p+2).ok_or("table tronquée")?.try_into().unwrap());let s=u32at(&b,p+2)? as usize;
         if ![21,9,7,5,3].contains(&t) || sections.iter().any(|(seen,_,_)|*seen==t) {break;} sections.push((t,s,p+2));}
-    let count=sections.iter().find(|(t,_,_)|*t==21).ok_or("table d’os absente")?.1;if !(3..=400).contains(&count){return Err("nombre d'os non reconnu".into());}
+    // Revelations : pas de compteur 21, le nombre d'os est lu dans la table des os.
+    let count=if gen_ac2(variante) {0} else {sections.iter().find(|(t,_,_)|*t==21).ok_or("table d’os absente")?.1};
+    if !gen_ac2(variante) && !(3..=400).contains(&count){return Err("nombre d'os non reconnu".into());}
+    // AC1 : le sous-objet n'est précédé que de son identifiant (sans l'octet 1 d'AC2).
+    let avant=match variante {Variante::Revelations=>5,Variante::Ac1=>4,_=>9};
     let mut sub_candidates=vec![];
-    for p in q+14+12*sections.len()..b.len().saturating_sub(8) {if b.get(p..p+4)==Some(&[0x7f,6,0xa3,15][..]) && p>=9 && b[p-9]==1 && u32at(&b,4)? as usize==b.len()-(p-9){sub_candidates.push(p);}}
-    if sub_candidates.len()!=1{return Err("sous-objet ambigu ou taille incorrecte".into());}let sub=sub_candidates[0]-9;
-    let duration=f32::from_bits(u32at(&b,sub+13)?);if !duration.is_finite()||duration<=0.0{return Err("durée invalide".into());}
+    // Revelations : le sous-objet peut suivre le dernier compteur dès son 6e octet ; on cherche dès la table.
+    let depuis=if gen_ac2(variante) {q+14} else {q+14+12*sections.len()};
+    for p in depuis..b.len().saturating_sub(8) {if b.get(p..p+4)==Some(&[0x7f,6,0xa3,15][..]) && p>=avant && (variante==Variante::Ac1 || b[p-avant]==1) && u32at(&b,4)? as usize==b.len()-(p-avant){sub_candidates.push(p);}}
+    if sub_candidates.len()!=1{return Err("sous-objet ambigu ou taille incorrecte".into());}let sub=sub_candidates[0]-avant;
+    let duration=f32::from_bits(u32at(&b,sub_candidates[0]+4)?);if !duration.is_finite()||duration<=0.0{return Err("durée invalide".into());}
     let mut candidates=vec![];
-    if variante!=Variante::Mirage {
+    if gen_ac2(variante) {
+        for p in sub+avant+8..b.len().saturating_sub(16) {
+            let n=u32at(&b,p)? as usize;
+            if !(1..=400).contains(&n) || p+4+12*n>b.len() || (0..n).any(|i|b[p+4+12*i..p+8+12*i]!=[0,0,0,0] || b[p+8+12*i..p+12+12*i]!=OS_UNITY) {continue;}
+            let ids:Vec<u32>=(0..n).map(|i|u32at(&b,p+12+12*i).unwrap()).collect();
+            let end=p+4+12*n;
+            for st in end+4..(end+32).min(b.len()) {
+                let nt=u32at(&b,st-4)? as usize; if nt!=n {continue;}
+                let mut tracks=vec![];let mut pos=st;
+                while pos<b.len() && tracks.len()<nt {match track_v(&b,pos,variante){Ok(t)=>{pos=t.end;tracks.push(t)},Err(_)=>break}}
+                if pos==b.len()&&tracks.len()==nt{candidates.push((st,ids.clone(),tracks));}
+            }
+        }
+    }
+    if variante!=Variante::Mirage && !gen_ac2(variante) {
         for p in sub+17..b.len().saturating_sub(4+count*16) {
             if u32at(&b,p)? as usize!=count || (0..count).any(|i|b[p+4+16*i+8..p+4+16*i+12]!=OS_UNITY) {continue;}
             let ids:Vec<u32>=(0..count).map(|i|u32at(&b,p+4+16*i+12).unwrap()).collect();
@@ -95,7 +142,7 @@ pub fn parse_variante(b:Vec<u8>, variante:Variante) -> Res<Model> {
                 if st+9>b.len() {continue;}
                 let nt=u32at(&b,st-4)? as usize; if nt>count || count-nt>3 || nt==0 {continue;}
                 let mut tracks=vec![];let mut pos=st;
-                while pos<b.len() && tracks.len()<nt {match track(&b,pos){Ok(t)=>{pos=t.end;tracks.push(t)},Err(_)=>break}}
+                while pos<b.len() && tracks.len()<nt {match track_v(&b,pos,variante){Ok(t)=>{pos=t.end;tracks.push(t)},Err(_)=>break}}
                 if pos==b.len()&&tracks.len()==nt{candidates.push((st,ids.clone(),tracks));}
             }
         }
@@ -183,16 +230,22 @@ pub fn encode(m:&Model,v:&Value)->Res<Vec<u8>>{
     for (idx,(t,j)) in m.tracks.iter().zip(ts).enumerate(){
         if j["TrackIndex"]!=json!(idx)||j["TrackID"]!=json!(m.ids[idx].to_string()){return Err(format!("piste {idx} : ordre ou identifiant modifié"));}
         if j==&original["Tracks"][idx]{body.extend_from_slice(&m.bytes[t.start..t.end]);continue;}
-        if !t.editable {return Err(format!("piste {idx} : codec opaque, modification interdite"));}
+        // AC III / Revelations : un renvoi `fe` peut devenir une piste en clair (rotation, temps u8 ou u16).
+        let depuis_fe=t.tag==0xfe;
+        if !t.editable && !depuis_fe {return Err(format!("piste {idx} : codec opaque, modification interdite"));}
         if j.get("PreserveHex").is_some(){return Err("PreserveHex interdit pour une piste éditable".into());}
         let tag=u8::try_from(number(&j["codec"])?).map_err(|_|"codec trop grand")?;
-        let (base,k,mode)=family(tag).ok_or("codec inconnu")?;
-        if base!=t.base {return Err("changer de famille de codec n'est pas pris en charge".into());}
+        let (base,k,mode)=family_v(tag,m.variante).ok_or("codec inconnu")?;
+        if depuis_fe && !(matches!(base,6|9|12|15) && mode<2) {return Err(format!("piste {idx} : un renvoi fe ne devient qu'une rotation 6/9/12/15 à temps u8 ou u16"));}
+        if base!=t.base && !depuis_fe {return Err("changer de famille de codec n'est pas pris en charge".into());}
         let keys=j["Keyframes"].as_array().ok_or("Keyframes absent")?;let n=keys.len();if n==0||n>65536{return Err("nombre de clés invalide".into());}
         let frames:Vec<u32>=keys.iter().map(|k|number(&k["Frame"])).collect::<Res<_>>()?;
         if frames.windows(2).any(|w|w[0]>=w[1])||frames[0]!=0{return Err("temps strictement croissants, première image 0 exigée".into());}
         let limit=((m.duration as f64)*60.).round() as u32+2;
         if *frames.last().unwrap()>limit{return Err("une clé dépasse la durée du moule".into());}
+        // AC III : un bit de masque vaut deux fois plus de temps (les masques des originaux s'arrêtent à la mi-durée décodée) ;
+        // au-delà, le jeu lit hors de l'animation et finit par planter (essai du 8 déc. 2026).
+        if m.variante==Variante::Ac3 && mode==2 && n>1 && *frames.last().unwrap()>limit/2 {return Err("AC III : un masque ne dépasse pas la mi-durée (une image de masque vaut deux images)".into());}
         let mut times=vec![];
         if n>1{match mode{
             0=>for f in &frames[1..]{times.push(u8::try_from(*f).map_err(|_|"temps >255 : utiliser le codec u16 de la même famille")?);},
@@ -216,7 +269,7 @@ pub fn encode(m:&Model,v:&Value)->Res<Vec<u8>>{
             else{data.extend_from_slice(&pack_quat(base,val)?);}
         }
         // Familles 78 et 66 (8 octets par clé, non décodées) : alignées sur 8 octets.
-    let u=if matches!(base,78|66) {8} else {match k{4|8|12=>4,2|6=>2,_=>1}};let overhead=if n==1{u.max(2)}else{let extra=match mode{0=>2,1=>t.extra,_=>1};(times.len()+extra+u-1)/u*u};
+    let u=if matches!(base,78|66) {8} else {match k{4|8|12=>4,2|6=>2,_=>1}};let overhead=if n==1{u.max(2)}else{let extra=match mode{0=>2,1=>if depuis_fe{2}else{t.extra},_=>1};(times.len()+extra+u-1)/u*u};
         let size=data.len()+overhead;
         // Sans compteur 3 dans le moule, les pistes à 1 octet sont comptées dans le compteur 5, en demi-unités arrondies au-dessus.
         let sans3=!m.sections.iter().any(|(t,_,_)|*t==3);

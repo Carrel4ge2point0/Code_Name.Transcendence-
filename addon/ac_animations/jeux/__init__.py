@@ -7,9 +7,9 @@ créer `jeux/<nom>.py` avec
     rendant une liste de clés {"Frame", "LocalRotation"|"LocalPosition"} ou None ;
 puis l'ajouter à PROFILS. Le jeu est celui écrit par le moteur dans squelette.json (« Jeu »).
 """
-from . import mirage, origins, unity, valhalla
+from . import ac3, brotherhood, mirage, origins, revelations, unity, valhalla
 
-PROFILS = {"mirage": mirage, "origins": origins, "unity": unity, "valhalla": valhalla}
+PROFILS = {"ac3": ac3, "brotherhood": brotherhood, "mirage": mirage, "origins": origins, "revelations": revelations, "unity": unity, "valhalla": valhalla}
 
 
 def profil(squelette):

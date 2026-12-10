@@ -9,8 +9,13 @@ license = "MIT"
 oozextract = "=0.5.7"
 serde_json = { version = "=1.0.145", features = ["float_roundtrip", "preserve_order"] }
 
+[target.'cfg(windows)'.dependencies]
+wry = "=0.58.2"
+tao = "=0.38.0"
+
 [patch.crates-io]
 test-log = { path = "vide/test-log" }
+windows-link = { path = "vide/windows-link" }
 
 [profile.release]
 opt-level = 3

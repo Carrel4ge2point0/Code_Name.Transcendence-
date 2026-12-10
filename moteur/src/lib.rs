@@ -1,7 +1,10 @@
 //! Bibliothèque commune aux modules d'AC Animations : dossier de travail, index, empreintes.
 //! Tout ce qui dépend d'un jeu (archives, format des animations, squelette, fichier patch) est dans
 //! `jeux/`, derrière le trait `jeux::Jeu`.
+pub mod auto;
 pub mod jeux;
+pub mod transposer;
+pub mod travail;
 
 use serde_json::Value;
 use std::fs;
@@ -42,4 +45,13 @@ pub fn lire_json(chemin: &Path) -> Res<Value> {
 /// Point d'entrée commun : affiche l'erreur et sort avec le code 1.
 pub fn terminer(r: Res<()>) {
     if let Err(e) = r { eprintln!("ERREUR : {e}"); std::process::exit(1); }
+}
+
+/// Commande système lancée sans fenêtre de console (le programme tout-en-un n'a pas de console).
+pub fn commande(programme: &str) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut c = std::process::Command::new(programme);
+    #[cfg(windows)]
+    { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }
+    c
 }

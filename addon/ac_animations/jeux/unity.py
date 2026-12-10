@@ -1,4 +1,5 @@
-"""Assassin's Creed Unity : en cours de branchement (le moteur ne sait pas encore lire ses animations)."""
+"""Assassin's Creed Unity : animations au format de Mirage (variante Unity du moteur), squelette d'Arno
+ACU_BaseSkeleton_Male (109 os, dont 55 avec les mêmes identifiants que l'Ezio de Brotherhood et Revelations)."""
 
 ARMATURE = "Arno"
 

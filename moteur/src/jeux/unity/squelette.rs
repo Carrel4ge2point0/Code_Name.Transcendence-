@@ -24,7 +24,10 @@ fn lien(sk: &[u8], p: &mut usize) -> Result<Option<u64>, String> {
     }
 }
 
-pub fn document(sk: &[u8]) -> Result<Value, String> {
+pub fn document(sk: &[u8]) -> Result<Value, String> { document_nomme(sk, "ACU_BaseSkeleton_Male") }
+
+/// Même lecture pour un autre squelette de ce format (AC III : « Human Body » de Connor).
+pub fn document_nomme(sk: &[u8], nom: &str) -> Result<Value, String> {
     let noms: Value = serde_json::from_str(NOMS).map_err(|e| e.to_string())?;
     let marques: Vec<usize> = (8..sk.len().saturating_sub(4)).filter(|&p| sk[p..p + 4] == MARQUE).collect();
     if marques.is_empty() { return Err("aucun os trouvé dans le squelette".into()); }
@@ -43,5 +46,5 @@ pub fn document(sk: &[u8]) -> Result<Value, String> {
         json!({"Id": h.to_string(), "Nom": noms.get(&id).and_then(|v| v.as_str()).unwrap_or(&id), "Parent": parent,
                "LocalPosition": t, "LocalRotation": q})
     }).collect();
-    Ok(json!({"Format": "AC-Animations-squelette/1", "Nom": "ACU_BaseSkeleton_Male", "Os": bones}))
+    Ok(json!({"Format": "AC-Animations-squelette/1", "Nom": nom, "Os": bones}))
 }

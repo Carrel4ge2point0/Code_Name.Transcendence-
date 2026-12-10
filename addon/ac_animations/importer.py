@@ -90,7 +90,20 @@ def _poser(fc, images, valeurs):
     fc.update()
 
 
+def retirer_autres(nom_armature):
+    """Une seule armature à la fois : retire de la scène celles d'autres jeux qui portent une animation AC
+    (sinon Arno et Ezio jouent deux animations en même temps)."""
+    for o in list(bpy.data.objects):
+        a = o.animation_data.action if o.type == "ARMATURE" and o.animation_data else None
+        if o.name != nom_armature and a is not None and "acanim_json" in a:
+            donnees = o.data
+            bpy.data.objects.remove(o)
+            if donnees and not donnees.users:
+                bpy.data.armatures.remove(donnees)
+
+
 def ouvrir(context, sq, anim, nom_armature):
+    retirer_autres(nom_armature)
     obj = armature(context, sq, nom_armature)
     par_id = {o["Id"]: (i, o) for i, o in enumerate(sq["Os"])}
     action = bpy.data.actions.get(anim["Name"])

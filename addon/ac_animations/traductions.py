@@ -17,6 +17,39 @@ LANGUES = [
 
 # français : (anglais, chinois, russe)
 T = {
+    # liste depuis le traceur
+    "Liste depuis le traceur…": ("List from the tracer…", "从追踪器生成列表…", "Список из трассировщика…"),
+    "Pas de traceur pour ce jeu": ("No tracer for this game", "这个游戏没有追踪器", "Для этой игры нет трассировщика"),
+    "Indique le dossier des relevés du PC dans les préférences de l'add-on": ("Set the PC tracer folder in the add-on preferences", "请在插件设置中填写电脑上的追踪记录文件夹", "Укажите папку записей ПК в настройках дополнения"),
+    "Aucun relevé trouvé : {}": ("No tracer record found: {}", "未找到追踪记录：{}", "Запись трассировщика не найдена: {}"),
+    "Aucune animation": ("No animation", "没有动画", "Нет анимаций"),
+    "Aucune animation nommée dans le relevé": ("No named animation in the record", "记录中没有已命名的动画", "В записи нет анимаций с именем"),
+    "{} animations du héros dans le relevé": ("{} hero animations in the record", "记录中有 {} 个主角动画", "{} анимаций героя в записи"),
+    "Chaîne {}": ("Chain {}", "动画链 {}", "Цепочка {}"),
+    "Chaîne": ("Chain", "动画链", "Цепочка"),
+    "Liste « {} » : {} animations": ("List “{}”: {} animations", "列表「{}」：{} 个动画", "Список «{}»: {} анимаций"),
+    "Dossier des relevés du traceur": ("Tracer records folder", "追踪记录文件夹", "Папка записей трассировщика"),
+    "Dossier des relevés du traceur (PC)": ("Tracer records folder (PC)", "追踪记录文件夹（电脑）", "Папка записей трассировщика (ПК)"),
+    # remplacer une chaîne
+    "Remplacer une chaîne (liste « {} »)…": ("Replace a chain (list “{}”)…", "替换一条动画链（列表「{}」）…", "Заменить цепочку (список «{}»)…"),
+    "Morceaux remplacés, dans l'ordre de la liste « {} » :": ("Pieces replaced, in the order of the list “{}”:", "按列表「{}」的顺序替换的片段：", "Заменяемые части, в порядке списка «{}»:"),
+    "Coupes aux {} marqueurs de la timeline": ("Cuts at the {} timeline markers", "在时间轴的 {} 个标记处切分", "Разрезы по {} маркерам таймлайна"),
+    "Coupes au prorata des durées du jeu (ou pose {} marqueurs)": ("Cuts in proportion to the game's durations (or place {} markers)", "按游戏中的时长比例切分（或放置 {} 个标记）", "Разрезы пропорционально длительностям игры (или поставьте {} маркеров)"),
+    "La liste est vide": ("The list is empty", "列表为空", "Список пуст"),
+    "Une animation est deux fois dans la liste": ("An animation is twice in the list", "列表中有重复的动画", "Анимация дважды в списке"),
+    "{} n'est pas une animation de ce jeu": ("{} is not an animation of this game", "{} 不是这个游戏的动画", "{} — не анимация этой игры"),
+    "Envoi de {} en {} morceaux…": ("Sending {} in {} pieces…", "正在分 {1} 段发送 {0}…", "Отправка {} в {} частях…"),
+    "aucun os en commun avec {}": ("no bone in common with {}", "与 {} 没有共同的骨骼", "нет общих костей с {}"),
+    "{} morceaux (images {})": ("{} pieces (frames {})", "{} 段（帧 {}）", "{} частей (кадры {})"),
+    # bibliothèque hors jeu
+    "Bibliothèque (hors jeu)": ("Library (outside any game)", "资料库（不属于任何游戏）", "Библиотека (вне игр)"),
+    "Mettre l'ouverte dans la bibliothèque…": ("Put the open one in the library…", "将打开的动画放入资料库…", "Поместить открытую в библиотеку…"),
+    "Liste (existante ou nouvelle) :": ("List (existing or new):", "列表（已有或新建）：", "Список (существующий или новый):"),
+    "Donne un nom de liste": ("Give a list name", "请输入列表名称", "Укажите имя списка"),
+    "{} mise dans la bibliothèque ({})": ("{} put in the library ({})", "{} 已放入资料库（{}）", "{} помещена в библиотеку ({})"),
+    "Ouvre-la, choisis le jeu, puis « Remplacer une autre… »": ("Open it, pick the game, then “Replace another…”", "打开它，选择游戏，然后点「替换另一个…」", "Откройте её, выберите игру, затем «Заменить другую…»"),
+    "Aucune liste": ("No list", "没有列表", "Нет списков"),
+    "Ma bibliothèque": ("My library", "我的资料库", "Моя библиотека"),
     # panneau
     "Récupérer la liste des animations": ("Fetch the animation list", "获取动画列表", "Получить список анимаций"),
     "Chercher": ("Search", "搜索", "Поиск"),

@@ -1,5 +1,5 @@
-//! Écriture d'un petit .forge de remplacement (`DataPC_extra_patch_02.forge`), d'après
-//! `ecrire_forge.py` de Puppet Killer (essais validés en jeu le 12 novembre 2026).
+//! Écriture d'un petit .forge de remplacement (`DataPC_extra_patch_02.forge`)
+//! (essais validés en jeu le 12 novembre 2026).
 //!
 //! - en-tête « scimitar » de 0x41a octets repris d'un .forge officiel (DataPC_extra_DX12) ;
 //! - descripteurs à 0x41a et 0x446, table d'entrées à 0x476 (position u64, identifiant u64, taille u32) ;

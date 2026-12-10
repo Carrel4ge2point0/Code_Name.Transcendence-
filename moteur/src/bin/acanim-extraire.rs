@@ -5,56 +5,20 @@
 //!   acanim-extraire chercher  DOSSIER_TRAVAIL MOTIF
 //!   acanim-extraire extraire  DOSSIER_JEU DOSSIER_TRAVAIL NOM|0xID...
 //!   acanim-extraire squelette DOSSIER_JEU DOSSIER_TRAVAIL [VARIANTE]   (Origins : femme)
+//!   acanim-extraire dossiers                              (dossier de chaque jeu installé)
 //!   acanim-extraire mesurer   DOSSIER_JEU DOSSIER_TRAVAIL   (part des animations décodées, sans rien écrire)
-//!   acanim-extraire inventaire ARCHIVE                     (types de ressources d'une archive : pour brancher un jeu)
+//!   acanim-extraire copier-type ARCHIVE TYPE DOSSIER        (copie brute des ressources d'un type : pour étudier un format)
+//!   acanim-extraire inventaire ARCHIVE                     (types de ressources : nombre, octets, un nom ; pour brancher un jeu)
 //!
 //! Option `--jeu NOM` (mirage par défaut, ou celui du dossier de travail) : voir `jeux/mod.rs`.
 //! Ce fichier ne connaît aucun format de jeu : il passe par le trait `Jeu`.
 use acanim::jeux::{self, Jeu};
-use acanim::{empreinte, lire_index, nom_fichier, Ligne, Res};
-use serde_json::{json, Value};
+use acanim::travail::{exporter_squelette, extraire, indexer};
+use acanim::{lire_index, Ligne, Res};
 use std::collections::BTreeMap;
 use std::fs;
 use std::panic::AssertUnwindSafe;
 use std::path::Path;
-
-fn indexer(j: &dyn Jeu, jeu: &Path, travail: &Path, avec_mods: bool) -> Res<()> {
-    std::panic::set_hook(Box::new(|_| {}));
-    // identifiant -> (rang, forge, nom) : on garde la version que le jeu charge.
-    let mut vues: BTreeMap<u64, (u32, String, String)> = BTreeMap::new();
-    let (mut echecs, mut doublons) = (0usize, 0usize);
-    for chemin in j.archives(jeu, avec_mods)? {
-        // Chemin relatif au dossier du jeu (les DLC de Valhalla sont dans des sous-dossiers).
-        let fichier = chemin.strip_prefix(jeu).unwrap_or(&chemin).to_string_lossy().to_string();
-        let mut f = match j.ouvrir(&chemin) { Ok(f) => f, Err(e) => { eprintln!("{fichier} : {e}"); continue; } };
-        let mut n = 0;
-        for i in 0..f.nombre() {
-            let d = match f.ressource(i, false) { Ok(d) => d, Err(_) => { echecs += 1; continue; } };
-            let Some(nom) = j.animation(&d) else { continue };
-            n += 1;
-            let id = f.identifiant(i);
-            let r = j.priorite(&fichier);
-            match vues.get(&id) {
-                Some((r0, _, _)) if *r0 >= r => doublons += 1,
-                Some(_) => { doublons += 1; vues.insert(id, (r, fichier.clone(), nom)); }
-                None => { vues.insert(id, (r, fichier.clone(), nom)); }
-            }
-        }
-        println!("{fichier} : {n} animations");
-    }
-    fs::create_dir_all(travail).map_err(|e| e.to_string())?;
-    let mut s = String::from("forge\tidentifiant\tnom\n");
-    for (id, (_, f, nom)) in &vues { s += &format!("{f}\t{id:#x}\t{nom}\n"); }
-    fs::write(travail.join("index.tsv"), s).map_err(|e| e.to_string())?;
-    // Le jeu est noté dans le dossier de travail : les commandes suivantes le retrouvent sans --jeu.
-    let chemin_manifeste = travail.join("manifeste.json");
-    if !chemin_manifeste.exists() {
-        let m = json!({"Format": "AC-Animations-travail/1", "Jeu": j.nom(), "Animations": {}});
-        fs::write(&chemin_manifeste, serde_json::to_vec_pretty(&m).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    }
-    println!("BILAN animations={} remplacees_par_un_patch={doublons} illisibles={echecs}", vues.len());
-    Ok(())
-}
 
 fn chercher(travail: &Path, motif: &str) -> Res<()> {
     let m = motif.to_lowercase();
@@ -63,67 +27,6 @@ fn chercher(travail: &Path, motif: &str) -> Res<()> {
         if l.nom.to_lowercase().contains(&m) { println!("{:#x}\t{}\t{}", l.id, l.nom, l.forge); n += 1; }
     }
     println!("{n} résultat(s)");
-    Ok(())
-}
-
-/// Empreinte FNV-1a 64 bits : sert à vérifier que le moule n'a pas changé entre l'extraction et le replacement.
-fn extraire(j: &dyn Jeu, jeu: &Path, travail: &Path, demandes: &[String]) -> Res<()> {
-    let index = lire_index(travail)?;
-    let mut choisies: Vec<&Ligne> = vec![];
-    for d in demandes {
-        let l = if let Some(h) = d.strip_prefix("0x") {
-            let id = u64::from_str_radix(h, 16).map_err(|_| format!("identifiant invalide : {d}"))?;
-            index.iter().find(|l| l.id == id)
-        } else {
-            index.iter().find(|l| l.nom == *d)
-        };
-        choisies.push(l.ok_or_else(|| format!("introuvable dans l'index : {d}"))?);
-    }
-    for sous in ["moules", "animations"] { fs::create_dir_all(travail.join(sous)).map_err(|e| e.to_string())?; }
-    let chemin_manifeste = travail.join("manifeste.json");
-    let mut manifeste: Value = fs::read(&chemin_manifeste).ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_else(|| json!({"Format": "AC-Animations-travail/1", "Jeu": j.nom(), "Animations": {}}));
-    let mut ouvertes: BTreeMap<String, Box<dyn jeux::Archive>> = BTreeMap::new();
-    let mut erreurs = 0;
-    for l in choisies {
-        if !ouvertes.contains_key(&l.forge) { ouvertes.insert(l.forge.clone(), j.ouvrir(&jeu.join(&l.forge))?); }
-        let f = ouvertes.get_mut(&l.forge).unwrap();
-        let rang = f.rang_de(l.id).ok_or("identifiant absent de l'archive (index périmé ?)")?;
-        let brut = f.ressource(rang, true)?;
-        let base = nom_fichier(&l.nom, l.id);
-        fs::write(travail.join("moules").join(format!("{base}.bin")), &brut).map_err(|e| e.to_string())?;
-        let (etat, detail) = match j.decoder(brut.clone()) {
-            Ok(m) => {
-                let doc = m.document();
-                let texte = serde_json::to_vec_pretty(&doc).map_err(|e| e.to_string())?;
-                fs::write(travail.join("animations").join(format!("{base}.json")), texte).map_err(|e| e.to_string())?;
-                // Contrôle immédiat : le JSON non modifié doit redonner exactement le moule.
-                let rt = m.encoder(&doc).map(|b| b == m.original()).unwrap_or(false);
-                println!("{} : {} pistes ({} modifiables), {:.2} s, aller-retour {}", l.nom, m.pistes(), m.pistes_decodees(), m.duree(), if rt { "identique" } else { "DIFFÉRENT" });
-                if rt { ("extraite", json!(null)) } else { erreurs += 1; ("aller-retour-different", json!(null)) }
-            }
-            Err(e) => { println!("{} : moule gardé mais non décodé ({e})", l.nom); erreurs += 1; ("non-decodee", json!(e)) }
-        };
-        manifeste["Animations"][&base] = json!({
-            "Nom": l.nom, "Forge": l.forge, "Identifiant": format!("{:#x}", l.id),
-            "Moule": format!("moules/{base}.bin"), "Empreinte": empreinte(&brut),
-            "Json": if etat == "non-decodee" { json!(null) } else { json!(format!("animations/{base}.json")) },
-            "Etat": etat, "Erreur": detail,
-        });
-    }
-    fs::write(&chemin_manifeste, serde_json::to_vec_pretty(&manifeste).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    if erreurs > 0 { return Err(format!("{erreurs} animation(s) non décodée(s) ou incohérente(s)")); }
-    Ok(())
-}
-
-/// Dépose le squelette du personnage en JSON (squelette.json) pour l'add-on Blender.
-fn exporter_squelette(j: &dyn Jeu, jeu: &Path, travail: &Path, variante: Option<&str>) -> Res<()> {
-    let mut doc = match variante { Some(v) => j.squelette_variante(jeu, v)?, None => j.squelette(jeu)? };
-    doc["Jeu"] = j.nom().into();
-    fs::create_dir_all(travail).map_err(|e| e.to_string())?;
-    fs::write(travail.join("squelette.json"), serde_json::to_vec_pretty(&doc).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    println!("squelette : {} os", doc["Os"].as_array().map_or(0, |v| v.len()));
     Ok(())
 }
 
@@ -173,10 +76,26 @@ fn mesurer(j: &dyn Jeu, jeu: &Path, travail: &Path) -> Res<()> {
 
 /// Diagnostic pour brancher un jeu : nombre de ressources par type (4 premiers octets) dans une archive,
 /// avec un exemple de nom et le nombre de blocs illisibles. N'écrit rien.
+/// Copie brute des ressources d'un type (identifiant de type en hexadécimal) d'une archive, pour étudier un format.
+fn copier_type(j: &dyn Jeu, archive: &Path, type_hex: &str, sortie: &Path) -> Res<()> {
+    let voulu = u32::from_str_radix(type_hex.trim_start_matches("0x"), 16).map_err(|_| format!("type invalide : {type_hex}"))?;
+    let mut f = j.ouvrir(archive)?;
+    fs::create_dir_all(sortie).map_err(|e| e.to_string())?;
+    let mut n = 0;
+    for i in 0..f.nombre() {
+        let Ok(d) = f.ressource(i, true) else { continue };
+        if d.len() < 4 || u32::from_le_bytes(d[..4].try_into().unwrap()) != voulu { continue; }
+        fs::write(sortie.join(format!("{:#x}.bin", f.identifiant(i))), &d).map_err(|e| e.to_string())?;
+        n += 1;
+    }
+    println!("{n} ressource(s) copiée(s)");
+    Ok(())
+}
+
 fn inventaire(j: &dyn Jeu, archive: &Path) -> Res<()> {
     std::panic::set_hook(Box::new(|_| {}));
     let mut f = j.ouvrir(archive)?;
-    let mut types: BTreeMap<u32, (usize, String)> = BTreeMap::new();
+    let mut types: BTreeMap<u32, (usize, String, usize)> = BTreeMap::new();
     let mut echecs: BTreeMap<String, usize> = BTreeMap::new();
     for i in 0..f.nombre() {
         match f.ressource(i, false) {
@@ -184,7 +103,7 @@ fn inventaire(j: &dyn Jeu, archive: &Path) -> Res<()> {
                 let t = u32::from_le_bytes(d[..4].try_into().unwrap());
                 let n = u32::from_le_bytes(d[8..12].try_into().unwrap()) as usize;
                 let nom = d.get(12..12 + n.min(80)).map(|s| String::from_utf8_lossy(s).to_string()).unwrap_or_default();
-                let e = types.entry(t).or_insert((0, nom)); e.0 += 1;
+                let e = types.entry(t).or_insert((0, nom, 0)); e.0 += 1; e.2 += d.len();
             }
             Ok(_) => *echecs.entry("trop court".into()).or_default() += 1,
             Err(e) => *echecs.entry(e).or_default() += 1,
@@ -192,7 +111,7 @@ fn inventaire(j: &dyn Jeu, archive: &Path) -> Res<()> {
     }
     let mut v: Vec<_> = types.into_iter().collect();
     v.sort_by(|a, b| b.1 .0.cmp(&a.1 .0));
-    for (t, (n, nom)) in v { println!("{t:08x}\t{n}\t{nom}"); }
+    for (t, (n, nom, o)) in v { println!("{t:08x}\t{n}\t{o}\t{nom}"); }
     for (e, n) in echecs { println!("ILLISIBLE\t{n}\t{e}"); }
     Ok(())
 }
@@ -232,8 +151,14 @@ fn run() -> Res<()> {
         Some("paquets") if a.len() >= 3 => paquets(&*jeux::choisir(demande.as_deref(), None)?, &p(1), &a[2..]),
         Some("mesurer") if a.len() == 3 => mesurer(&*j(&p(2))?, &p(1), &p(2)),
         Some("inventaire") if a.len() == 2 => inventaire(&*jeux::choisir(demande.as_deref(), None)?, &p(1)),
+        Some("copier-type") if a.len() == 4 => copier_type(&*jeux::choisir(demande.as_deref(), None)?, &p(1), &a[2], &p(3)),
+        // Dossier d'installation de chaque jeu connu trouvé sur ce PC (une ligne « jeu<TAB>dossier » par jeu).
+        Some("dossiers") if a.len() == 1 => {
+            for (nom, d) in acanim::auto::tous_les_jeux() { println!("{nom}\t{}", d.display()); }
+            Ok(())
+        }
         Some("squelette") if a.len() == 3 || a.len() == 4 => exporter_squelette(&*j(&p(2))?, &p(1), &p(2), a.get(3).map(String::as_str)),
-        _ => Err("Usage (option --jeu mirage|origins|unity|valhalla) :\n  acanim-extraire indexer   DOSSIER_JEU DOSSIER_TRAVAIL [--avec-mods]\n  acanim-extraire chercher  DOSSIER_TRAVAIL MOTIF\n  acanim-extraire extraire  DOSSIER_JEU DOSSIER_TRAVAIL NOM|0xID...\n  acanim-extraire squelette DOSSIER_JEU DOSSIER_TRAVAIL [VARIANTE]\n  acanim-extraire mesurer   DOSSIER_JEU DOSSIER_TRAVAIL".into()),
+        _ => Err("Usage (option --jeu, voir jeux/mod.rs) :\n  acanim-extraire indexer   DOSSIER_JEU DOSSIER_TRAVAIL [--avec-mods]\n  acanim-extraire chercher  DOSSIER_TRAVAIL MOTIF\n  acanim-extraire extraire  DOSSIER_JEU DOSSIER_TRAVAIL NOM|0xID...\n  acanim-extraire squelette DOSSIER_JEU DOSSIER_TRAVAIL [VARIANTE]\n  acanim-extraire mesurer   DOSSIER_JEU DOSSIER_TRAVAIL\n  acanim-extraire paquets   DOSSIER_JEU 0xID...".into()),
     }
 }
 

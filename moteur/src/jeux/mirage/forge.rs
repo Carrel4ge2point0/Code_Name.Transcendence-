@@ -1,5 +1,4 @@
 //! Lecture des archives .forge (Anvil, Mirage). Lecture seule : aucun fichier n'est ouvert en écriture.
-//! Repris du lecteur de Puppet Killer.
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;

@@ -1,5 +1,5 @@
 //! Lecture du squelette humain de Mirage (type 24aecb7c) : os, parent, pose de repos locale.
-//! Repris de `Puppet Killer/outils/animations/squelette.py`. Chaque os suit le marqueur 49 10 74 95.
+//! Chaque os suit le marqueur 49 10 74 95.
 use serde_json::{json, Value};
 
 pub const TYPE_SQUELETTE: u32 = 0x24aecb7c;

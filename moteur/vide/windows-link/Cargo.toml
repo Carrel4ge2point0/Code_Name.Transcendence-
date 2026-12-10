@@ -1,0 +1,12 @@
+# Remplaçant local de windows-link 0.2.1 (dépendance de wry/tao/windows).
+# L'original importe les fonctions de Windows en « raw-dylib », ce qui demande l'assembleur `as` de
+# MinGW, absent de la chaîne Rust x86_64-pc-windows-gnu du PC. Celui-ci passe par windows-targets 0.52,
+# qui fournit des bibliothèques d'import toutes faites (windows_x86_64_gnu) : même macro `link!`.
+[package]
+name = "windows-link"
+version = "0.2.1"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+windows-targets = "=0.52.6"

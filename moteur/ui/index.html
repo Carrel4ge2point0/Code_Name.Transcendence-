@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Transcendence Launcher</title>
+<!--
+  Transcendence Launcher, le lanceur du projet (embarqué dans ac-animations.exe, affiché par WebView2).
+  Le programme répond aux messages de la page (ipc.postMessage) :
+    {cmd:"pret"}        installe l'add-on dans Blender si besoin, puis acEtat(état)
+    {cmd:"reinstaller"} réinstalle l'add-on, puis acEtat(état)
+    {cmd:"ouvrir"}      ouvre Blender
+    {cmd:"lien"}        ouvre la page de téléchargement de Blender
+  état = { jeux: [{id, titre, chemin}], blender: null | {version, chemin, addon: "a-jour"|"ancien"|"absent"} }
+  acLigne(texte) : progression ou erreur (« ERREUR : … »).
+  Maquette précédente (brin d'ADN) : maquettes/animus-2026-12-09/.
+-->
+<style>
+html,body{margin:0;height:100%}
+body{font-family:'Bahnschrift','Segoe UI',sans-serif;background:#F2F2F0;color:#262624;display:flex;flex-direction:column;user-select:none}
+main{flex:1;padding:28px 36px;display:flex;flex-direction:column;gap:18px;overflow:auto}
+h1{margin:0;font-weight:400;font-size:26px;letter-spacing:.5px}
+h1 span{color:#B0141C}
+.carte{background:#FFFFFF;border:1px solid #E0E0DC;padding:16px 20px}
+.carte h2{margin:0 0 10px;font-size:13px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#6B6B66}
+ul{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 20px}
+li{font-size:15px;display:flex;align-items:center;gap:10px}
+li::before{content:"";width:7px;height:7px;transform:rotate(45deg);border:1.5px solid #B0141C;flex:none}
+li.vide::before{display:none}
+.vide{font-size:14px;color:#6B6B66}
+#blender{font-size:15px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pastille{font-size:12px;padding:3px 8px;background:#E8F1E6;color:#2F6B2A}
+.pastille.attente{background:#F1EDE2;color:#7A6418}
+.pastille.non{background:#F6E4E4;color:#A3221A}
+.actions{display:flex;align-items:center;gap:18px}
+button{font-family:inherit;font-size:16px;border:0;cursor:pointer}
+#ouvrir{background:#B0141C;color:#FFFFFF;padding:12px 28px}
+#ouvrir:hover:not(:disabled){background:#C8101C}
+#ouvrir:disabled{opacity:.45;cursor:default}
+.lien{background:none;color:#6B6B66;text-decoration:underline;font-size:14px;padding:0}
+.lien:hover{color:#262624}
+#aide{font-size:14px;color:#4A4A46;line-height:1.5}
+#journal{font-size:13px;color:#6B6B66;min-height:18px}
+#journal.erreur{color:#A3221A}
+</style>
+</head>
+<body>
+<main>
+  <h1>Transcendence <span>Launcher</span></h1>
+
+  <section class="carte">
+    <h2>Jeux trouvés</h2>
+    <ul id="jeux"><li class="vide">Recherche…</li></ul>
+  </section>
+
+  <section class="carte">
+    <h2>Blender</h2>
+    <div id="blender">Recherche…</div>
+  </section>
+
+  <div class="actions">
+    <button id="ouvrir" disabled>Ouvrir Blender</button>
+    <button class="lien" id="reinstaller" hidden>Réinstaller l'add-on</button>
+    <button class="lien" id="telecharger" hidden>Télécharger Blender</button>
+  </div>
+
+  <div id="aide">Dans Blender : vue 3D, touche <b>N</b>, onglet <b>AC Animations</b>. Choisis le jeu, récupère la liste, ouvre une animation, modifie-la, puis envoie-la au jeu (ou « Remplacer une autre… », même dans un autre jeu). Le jeu doit être fermé ; Windows demande l'autorisation au moment d'écrire dans le jeu.</div>
+  <div id="journal"></div>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const envoyer = (o) => { if (window.ipc) window.ipc.postMessage(JSON.stringify(o)); };
+  const element = (tag, classe, texte) => Object.assign(document.createElement(tag), { className: classe, textContent: texte });
+  let occupe = true;
+
+  window.acLigne = (l) => {
+    $('journal').textContent = l;
+    $('journal').className = l.startsWith('ERREUR') ? 'erreur' : '';
+  };
+  window.acEtat = (e) => {
+    occupe = false;
+    const ul = $('jeux'); ul.innerHTML = '';
+    if (!e.jeux.length) ul.appendChild(element('li', 'vide', 'Aucun jeu pris en charge trouvé (Ubisoft Connect ou Steam).'));
+    for (const j of e.jeux) { const li = element('li', '', j.titre); li.title = j.chemin; ul.appendChild(li); }
+    const b = e.blender, zone = $('blender'); zone.innerHTML = '';
+    if (b) {
+      const t = element('span', '', 'Blender ' + b.version); t.title = b.chemin; zone.appendChild(t);
+      zone.appendChild(b.addon === 'a-jour' ? element('span', 'pastille', 'add-on prêt') : element('span', 'pastille non', 'add-on non installé'));
+    } else {
+      zone.textContent = 'Blender 4.2 ou plus récent introuvable. Installe-le, puis relance Transcendence Launcher.';
+    }
+    $('ouvrir').disabled = !b || b.addon !== 'a-jour';
+    $('reinstaller').hidden = !b;
+    $('telecharger').hidden = !!b;
+  };
+
+  $('ouvrir').onclick = () => envoyer({ cmd: 'ouvrir' });
+  $('telecharger').onclick = () => envoyer({ cmd: 'lien' });
+  $('reinstaller').onclick = () => {
+    if (occupe) return;
+    occupe = true; $('ouvrir').disabled = true;
+    $('blender').querySelector('.pastille')?.replaceWith(element('span', 'pastille attente', 'installation…'));
+    envoyer({ cmd: 'reinstaller' });
+  };
+  envoyer({ cmd: 'pret' });
+
+  // Aperçu dans un navigateur (sans le programme) : état fictif.
+  if (!window.ipc) setTimeout(() => acEtat({ jeux: [{ id: 'unity', titre: "Assassin's Creed Unity", chemin: '' }, { id: 'brotherhood', titre: "Assassin's Creed Brotherhood", chemin: '' }], blender: { version: '5.2', chemin: '', addon: 'a-jour' } }), 300);
+})();
+</script>
+</body>
+</html>
